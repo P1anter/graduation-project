@@ -1,0 +1,26 @@
+flowchart TB
+  subgraph PHONE["① 휴대폰 — Expo Go (SDK 54)"]
+    CB["클립보드 (expo-clipboard)"] --> SCR["화면 (app/*.tsx)"]
+    SCR --> SH["결과 카드 캡처·공유<br/>(view-shot · expo-sharing)"]
+    SCR --> API["services/api.ts<br/>fetch 요청 · BASE_URL"]
+  end
+
+  subgraph NET["② 인터넷"]
+    NG["ngrok 고정 도메인 (HTTPS)<br/>.env 의 EXPO_PUBLIC_API_URL"]
+  end
+
+  subgraph PC["③ 학교 PC — start_all.bat 로 서버·ngrok·Expo 를 한 번에 실행"]
+    AG["ngrok 에이전트"] --> FA["FastAPI + uvicorn :8000<br/>(server.py)"]
+    FA --> Q["작업 접수 → 번호(job_id) 즉시 응답<br/>결과 보관: JOBS · BATCHES · VIDEOS (메모리)"]
+    Q --> EX["작업 실행기<br/>(스레드 1개, GPU 순차 처리)"]
+    EX --> PL["분석 파이프라인<br/>전처리 · TTA · 메타데이터 · 근거 태그<br/>(server.py · server_features.py)"]
+    PL --> MD[["M2F2-Det Improved<br/>PyTorch · RTX 5080 (CUDA)"]]
+  end
+
+  EXT["외부 사이트<br/>인스타그램 · 기사 · 이미지 주소"]
+  NOTE["참고: 앱 코드(JS 번들)는 PC 의 Metro 개발 서버에서<br/>Expo 터널(@expo/ngrok)을 통해 Expo Go 로 전달"]
+
+  API -- "API 요청 · 응답 (업로드, 2초마다 결과 조회)" --> NG
+  NG --> AG
+  PL -- "링크의 사진·영상 다운로드" --> EXT
+  MD ~~~ NOTE

@@ -1,0 +1,30 @@
+# 데이터·가중치: 약관과 용량 때문에 올리지 않는다(docs/데이터셋.md, docs/가중치와_재현.md)
+/data/
+/weights/
+/demo/
+/M2F2_Det/
+*.pt
+*.pth
+*.h5
+*.dat
+
+# 실험 실행 중 생기는 것
+exp/logs/
+exp/final_model/
+exp/runs/*/ckpt_*.pt
+exp/runs/*/resume.pt
+exp/runs/*/pred_*.npz
+exp/runs/*/train.log
+exp/runs/*/DONE
+exp/cache/frames/
+exp/cache/sbi/
+exp/cache/newdata/
+__pycache__/
+*.pyc
+
+# 앱
+app/node_modules/
+app/.expo/
+app/dist/
+app/web-build/
+app/.env

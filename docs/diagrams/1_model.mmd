@@ -1,0 +1,53 @@
+flowchart TB
+  IN["입력: 얼굴 이미지<br/>224×224 RGB (0~1)"]
+
+  subgraph BASE["① 전역 분석 — M2F2-Det Baseline"]
+    direction TB
+    CLIPV["CLIP ViT-L/14 비전 인코더<br/>(가중치 고정)"]
+    CLIPT["CLIP 텍스트 인코더<br/>(위조 관련 프롬프트)"]
+    EFF["EfficientNet-B4<br/>딥페이크 인코더"]
+    BRIDGE["Bridge Adapter<br/>EfficientNet 블록 b_1~b_3 특징과<br/>CLIP 특징을 연결"]
+    BOUT["전역 판정 logit<br/>(baseline_pred)"]
+    CLIPV --> BRIDGE
+    EFF --> BRIDGE
+    CLIPV --> BOUT
+    CLIPT --> BOUT
+    EFF --> BOUT
+    BRIDGE --> BOUT
+  end
+
+  subgraph DETAIL["② 국소 분석 — 1학기 개선 부분"]
+    direction TB
+    HM["Heatmap Head<br/>(b_3 특징 272채널 입력)"]
+    MAP["의심 영역 지도 (heatmap)"]
+    TOPK["NMS Top-K 선택<br/>서로 떨어진 최고점 K=3개"]
+    CROP["원본 이미지에서<br/>64px 패치 3개 잘라내기"]
+    DEN["DenseNet121<br/>Detail Branch (패치별 판정)"]
+    AGG["최고점 강도로 가중 합산"]
+    DOUT["국소 판정 logit<br/>(detail_pred)"]
+    HM --> MAP --> TOPK --> CROP --> DEN --> AGG --> DOUT
+  end
+
+  subgraph FUSE["③ 동적 융합 (Gating)"]
+    direction TB
+    GATE["Gating MLP<br/>입력: 전역 logit 2 + 최고점 강도 3"]
+    ALPHA["가중치 α (0~1)"]
+    FUSED["최종 logit<br/>α × 전역 + (1 − α) × 국소"]
+    SOFT["softmax → 딥페이크 확률 (%)"]
+    GATE --> ALPHA --> FUSED --> SOFT
+  end
+
+  IN --> CLIPV
+  IN --> EFF
+  IN --> CROP
+  EFF -- "b_3 블록 특징" --> HM
+  BOUT --> GATE
+  TOPK -- "최고점 강도" --> GATE
+  BOUT --> FUSED
+  DOUT --> FUSED
+
+  OUT["출력: pred(최종) · baseline_pred · detail_pred · heatmap · dynamic_alpha"]
+  SOFT --> OUT
+  MAP -. "앱의 히트맵 이미지·부위 태그에 사용" .-> OUT
+  TRAIN["학습 때만: 패치 흐림·노이즈·드롭아웃<br/>(Targeted Local Patch Regularization)"]
+  TRAIN -.-> DEN

@@ -1,0 +1,31 @@
+flowchart TB
+  subgraph S1["① 1단계 — 분류 모델 학습 (train_v2.py)"]
+    D1["FF++ C23 h5<br/>(진짜 + 가짜 4종, 카테고리당 500개)"] --> M1["M2F2 백본 + 히트맵 헤드 + 국소 분석 + α<br/>모두 학습 (detach 제거, sparsity 손실)"]
+    M1 --> W1[("v2_improved_scratch_full_best.pth<br/>검증 손실 0.1907")]
+  end
+
+  subgraph S2["② 2단계 — 위조 영역 헤드만 학습 (train_seg_head_only.py)"]
+    R["진짜 얼굴 프레임"] --> SBI["sbi_blend.py: 같은 얼굴을 흐림·크기·색 변형해<br/>일부 영역에 합성 (마스크 중심 0.15~0.85 범위)"]
+    SBI --> PAIR["(합성 이미지, 정답 마스크)"]
+    PAIR --> FZ["1단계 모델 — 전부 고정 (학습 X)<br/>백본만 돌려 b_3 특징 맵(11×11) 꺼냄"]
+    W1 -. "불러오기" .-> FZ
+    FZ --> SH["새 seg_head<br/>(히트맵 헤드와 같은 구조, 파라미터 공유 X)"]
+    PAIR --> GT["정답 마스크 → 11×11 정답 지도<br/>(build_heatmap_gt_batch)"]
+    SH --> FL["Focal Loss<br/>(놓치기 쉬운 조작 영역에 집중)"]
+    GT --> FL
+    FL -- "seg_head 만 업데이트" --> SH
+    SH --> W2[("seg_head_standalone_best.pth")]
+  end
+
+  subgraph S3["③ 추론 — 서버에 연결했을 때 (아직 연결 코드 없음)"]
+    IMG["얼굴 사진"] --> BB["백본 한 번 계산 → b_3"]
+    BB --> HH["히트맵 헤드 → 확대할 3곳 선택<br/>→ 국소 분석 → α 결합"]
+    HH --> PRED["딥페이크 확률 → 판정<br/>(seg_head 는 판정에 관여 X)"]
+    BB --> SEG["seg_head → 위조 영역 지도"]
+    SEG --> VIS["서버: 얼굴 사진 위에 겹친 그림 · 부위 태그<br/>(모델 FAKE 일 때만)"]
+    PRED --> APP["앱 결과 화면"]
+    VIS --> APP
+  end
+
+  W1 -. "분류 가중치" .-> HH
+  W2 -. "seg 가중치" .-> SEG

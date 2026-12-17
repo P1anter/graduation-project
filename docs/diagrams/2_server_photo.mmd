@@ -1,0 +1,28 @@
+flowchart TB
+  A["입력<br/>POST /predict (사진 파일) · /predict_url (링크) · /predict_batch (여러 장)"]
+  A --> B["원본 파일 바이트"]
+  B --> M["메타데이터 검사 (server_features.py)<br/>• C2PA 출처 정보 — 서명 검증, 만든 도구·회사<br/>• 서명 없는 AI 표시 — XMP · PNG 생성 설정 · EXIF<br/>• EXIF 촬영 정보 — 기기 · 일시"]
+  B --> D["이미지 디코딩 (OpenCV)"]
+  D --> F{"얼굴 검출<br/>Haar 3단계: 기본 → alt2 → 완화<br/>(긴 변 800px로 줄여서 검출)"}
+  F -- "얼굴 있음" --> V1["얼굴 중심 정사각형 자르기 3종<br/>여백 0.10 / 0.14 / 0.20<br/>(0.14 = FF++ 학습 프레임 비율)"]
+  V1 --> V2["좌우 반전 추가 → 6개 view (TTA)"]
+  F -- "얼굴 없음" --> V3["이미지 전체 + 좌우 반전<br/>→ 2개 view"]
+  V2 --> T["224×224 RGB 변환"]
+  V3 --> T
+  T --> MD[["M2F2-Det Improved 추론<br/>(view를 한 번에 배치 처리, GPU)"]]
+  MD --> P["view별 딥페이크 확률 평균<br/>+ 전역·국소 확률, 의심 영역 지도"]
+  P --> J{"평균 ≥ 50% ?"}
+  J -- "예" --> FK["모델 판정 FAKE"]
+  J -- "아니오" --> RL["모델 판정 REAL"]
+  FK --> PV{"출처 정보에<br/>AI 생성·편집 기록?"}
+  RL --> PV
+  M --> PV
+  PV -- "C2PA (서명 있음)" --> O1["최종 FAKE<br/>verdict_basis = c2pa"]
+  PV -- "서명 없는 AI 표시" --> O2["최종 FAKE<br/>verdict_basis = metadata"]
+  PV -- "없음" --> O3["모델 판정 그대로<br/>verdict_basis = model"]
+  O1 --> E
+  O2 --> E
+  O3 --> E
+  E["판정 근거 태그 생성<br/>• 히트맵 강한 곳 → 얼굴 부위 (모델 FAKE · 얼굴 있을 때만)<br/>• 전역 / 국소 확률, 두 분석 엇갈림<br/>• 얼굴 미검출 · C2PA · 메타데이터 AI 표시"]
+  E --> IMG["결과 이미지 생성 (data URI)<br/>미리보기 720px · 얼굴 448px · 얼굴 + 히트맵 겹침"]
+  IMG --> S["결과 저장 (서버 메모리)<br/>→ GET /result/{job_id}"]

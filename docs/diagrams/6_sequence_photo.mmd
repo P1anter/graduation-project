@@ -1,0 +1,28 @@
+sequenceDiagram
+  autonumber
+  actor U as 사용자
+  participant A as 앱 (Expo Go)
+  participant S as 서버 (FastAPI)
+  participant W as 작업 실행기 (GPU)
+  participant M as 모델 (M2F2-Det Improved)
+
+  Note over A,S: 모든 요청은 ngrok 고정 도메인(HTTPS)을 거쳐 PC 의 8000 포트로 전달
+  U->>A: 사진 선택 → [AI 분석 시작]
+  A->>S: POST /predict (사진 파일, multipart)
+  S-->>A: { job_id, status: pending } (즉시 응답)
+  S->>W: 작업 등록 (순서대로 처리)
+  loop 2초마다 (분석 중 화면)
+    A->>S: GET /result/{job_id}
+    S-->>A: { status: processing }
+  end
+  W->>W: 메타데이터 검사 (C2PA · AI 표시 · EXIF)
+  W->>W: 얼굴 검출 → 자르기 3종 × 좌우 반전 = 6 view
+  W->>M: 6개 view 한 번에 추론
+  M-->>W: 딥페이크 확률 · 전역/국소 확률 · 의심 영역 지도 · α
+  W->>W: 판정 (50%) → 출처 정보 반영 → 근거 태그 · 결과 이미지
+  W->>S: 결과 저장
+  A->>S: GET /result/{job_id}
+  S-->>A: { status: done, label, fake_probability, ... }
+  A->>S: GET /result/{job_id}?images=1 (결과 화면)
+  S-->>A: 결과 + 미리보기 · 얼굴 · 히트맵 이미지 (data URI)
+  A->>U: 판정 · 히트맵 슬라이더 · 근거 태그 · 메타데이터 표시

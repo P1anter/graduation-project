@@ -1,0 +1,20 @@
+flowchart LR
+  L["손실 (본학습)<br/>최종 판정 CE + w × 국소 판정 CE<br/>(+ code_v2: 히트맵 sparsity)"]
+  A["국소 판정<br/>= 3곳 판정의 가중 합산"]
+  W["가중치 = 히트맵 최고점 값<br/>(peak_vals)"]
+  D{{"detach()<br/>topk_crop.py 75행"}}
+  H["히트맵 헤드<br/>실측: detach 있음 0<br/>제거 후 1.13"]
+  E["EfficientNet 백본 (b_3 생성)<br/>실측(국소 손실만): 있음 0 → 제거 1.34<br/>※ 백본을 학습하는 code_v2 에서만 의미"]
+  G["전역 판정<br/>(M2F2 분류기)"]
+  P["crop 위치 (정수 좌표)<br/>→ 원본 이미지 자르기"]
+  S["sparsity 손실<br/>(code_v2 추가)"]
+
+  L -- "학습 신호" --> A
+  A -- "가중치로 전달" --> W
+  W --> D
+  D == "detach 있음: 여기서 차단<br/>detach 제거: 통과" ==> H
+  H == "계속 전달" ==> E
+  S -. "히트맵에 직접 전달" .-> H
+  L -- "학습 신호" --> G
+  G -- "히트맵과 연결 없음 (실측 0)" --x H
+  A -- "위치는 원래 미분 불가<br/>(detach 와 무관)" --x P
